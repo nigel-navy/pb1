@@ -1,0 +1,52 @@
+---
+- name: Clone Superset Git repository
+  ansible.builtin.git:
+    repo: 'https://github.com/apache/superset.git'
+    dest: /opt/superset
+    version: master
+
+- name: Copy custom Docker Compose file
+  template:
+    src: "templates/superset-compose.yml.j2"
+    dest: "/opt/superset/docker-compose-cust.yml"
+
+- name: Create Superset .env-local file
+  ansible.builtin.blockinfile:
+    path: /opt/superset/docker/.env-local
+    create: true
+    block: |
+      TAG=6.0.0
+      SUPERSET_SECRET_KEY=key
+
+      DATABASE_USER=superset
+      DATABASE_PASSWORD=pwd
+      DATABASE_DB=superset
+      DATABASE_HOST=db-superset
+
+      POSTGRES_DB=superset
+      POSTGRES_USER=superset
+      POSTGRES_PASSWORD=pwd
+
+      REDIS_HOST=redis-superset
+
+      EXAMPLES_HOST=db-superset
+      EXAMPLES_USER=examples
+      EXAMPLES_PASSWORD=pwd
+
+      ADMIN_USERNAME=admin
+      ADMIN_EMAIL=admin@example.com
+      ADMIN_PASSWORD=pwd
+
+      SQLALCHEMY_DATABASE_URI=postgresql://superset:pwd@db-superset:5432/superset
+      DEV_MODE=false
+      SUPERSET_ENV=production
+      SUPERSET_LOAD_EXAMPLES=no
+
+
+- name: Start Superset Services
+  community.docker.docker_compose_v2:
+    project_src: /opt/superset
+    state: present
+    files:
+      - docker-compose-cust.yml
+    

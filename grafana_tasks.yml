@@ -1,0 +1,13 @@
+---
+- name: Set permissions for Grafana data folder
+  ansible.builtin.file:
+    path: /opt/grafana/data
+    state: directory
+    owner: 472
+    group: 472
+    mode: '0755'
+
+- name: Start grafana
+  community.docker.docker_compose_v2:
+    project_src: "/opt/grafana"
+    state: present

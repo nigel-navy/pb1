@@ -1,0 +1,18 @@
+---
+- name: Copy prometheus config
+  template:
+    src: "templates/prometheus.yml.j2"
+    dest: "/opt/prometheus/config/prometheus.yml"
+
+- name: Set permissions for prometheus data folder
+  ansible.builtin.file:
+    path: /opt/prometheus/data
+    state: directory
+    owner: 65534
+    group: 65534
+    mode: '0755'
+
+- name: Start prometheus
+  community.docker.docker_compose_v2:
+    project_src: "/opt/prometheus"
+    state: present

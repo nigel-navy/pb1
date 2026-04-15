@@ -1,0 +1,73 @@
+---
+- name: Deploy Production Monitoring and Data Stack
+  hosts: all
+  become: true
+  vars:
+    services:
+      airflow:
+        - dags
+        - logs
+        - plugins
+        - config
+        - postgres_data
+      # superset:
+      #   - docker
+      #   - superset
+      #   - superset-core
+      #   # - superset-frontend
+      #   - superset_home
+      #   # - tests
+      #   - superset_data
+      #   - redis_data
+      #   - postgres_data
+      prometheus:
+        - config
+        - data
+      grafana:
+        - data
+
+  tasks:
+    - name: Update apt cache and install dependencies
+      apt:
+        update_cache: yes
+        name: [apt-transport-https, ca-certificates, curl, software-properties-common, python3-pip, git]
+        state: present
+
+    - name: Add Docker GPG key
+      apt_key:
+        url: https://download.docker.com/linux/ubuntu/gpg
+        state: present
+
+    - name: Add Docker repository
+      apt_repository:
+        repo: "deb [arch=amd64] https://download.docker.com/linux/ubuntu {{ ansible_distribution_release }} stable"
+        state: present
+
+    - name: Install Docker Engine and Docker Compose Plugin
+      apt:
+        name: [docker-ce, docker-ce-cli, containerd.io, docker-compose-plugin]
+        state: present
+
+    - name: Ensure service directories exist
+      file:
+        path: "/opt/{{ item.0.key }}/{{ item.1 }}"
+        state: directory
+      loop: "{{ services | dict2items | subelements('value') }}"
+
+    - name: Deploy Docker Compose files
+      template:
+        src: "templates/{{ item }}-compose.yml.j2"
+        dest: "/opt/{{ item }}/docker-compose.yml"
+      loop: "{{ services.keys() | list }}"
+
+    - name: Setup Airflow
+      import_tasks: airflow_tasks.yml
+
+    - name: Setup Superset
+      import_tasks: superset_tasks.yml
+
+    - name: Setup Prometheus
+      import_tasks: prometheus_tasks.yml
+
+    - name: Setup Grafana
+      import_tasks: grafana_tasks.yml

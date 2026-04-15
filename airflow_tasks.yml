@@ -1,0 +1,63 @@
+---
+- name: Set Airflow Environment Variables
+  ansible.builtin.set_fact:
+    airflow_uid: "{{ ansible_user_uid }}"
+    airflow_gid: 0
+
+- name: Create Airflow .env file
+  ansible.builtin.blockinfile:
+    path: /opt/airflow/.env
+    create: true
+    block: |
+      AIRFLOW_UID={{ airflow_uid }}
+      FERNET_KEY=key
+      _AIRFLOW_WWW_USER_USERNAME=admin
+      _AIRFLOW_WWW_USER_PASSWORD=passwd
+      AIRFLOW__API_AUTH__JWT_SECRET=secret
+      AIRFLOW_IMAGE_NAME=apache/airflow:3.2.0
+
+- name: Create initial airflow.cfg if not exists
+  shell: |
+    docker run --rm \
+    --volume /opt/airflow/config:/opt/airflow/config \
+    apache/airflow:2.8.1 \
+    airflow config list --defaults > /opt/airflow/config/airflow.cfg
+  args:
+    creates: /opt/airflow/config/airflow.cfg
+
+- name: Deploy Airflow Docker Compose
+  template:
+    src: templates/airflow-compose.yml.j2
+    dest: /opt/airflow/docker-compose.yml
+
+- name: Start Airflow redis and postgres containers
+  community.docker.docker_compose_v2:
+    project_src: /opt/airflow
+    state: present
+    services:
+      - postgres-airflow
+      - redis-airflow
+
+- name: Check whether airflow_init container exists
+  community.docker.docker_container_info:
+    name: airflow_init
+  register: airflow_init_container
+
+- name: Initialize Airflow Database (airflow db migrate)
+  community.docker.docker_compose_v2:
+    project_src: /opt/airflow
+    state: present
+    services: airflow-init
+  register: airflow_init_result
+  until: 
+    - airflow_init_result.containers is defined
+    - airflow_init_result.containers | length > 0
+    - airflow_init_result.containers[0].ExitCode == 0
+  retries: 10
+  delay: 5
+  when: not airflow_init_container.exists
+
+- name: Start Airflow Services
+  community.docker.docker_compose_v2:
+    project_src: /opt/airflow
+    state: present
